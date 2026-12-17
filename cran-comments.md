@@ -1,8 +1,9 @@
 ## Test environments
-* local macOS 13.4 install, Intel chip, R 4.3.2 (clang, gfortran)
-* win-builder, R-devel (GCC)
-* Fedora Linux, R-devel (clang, gfortran)
-* M1mac, R-release, via mac-builder 
+* local macOS 27.0.1 install, M4 chip, R 4.6.2 (clang, gfortran)
+* Windows, R-devel (GCC), via win-builder
+* macOS 26.7.3, Apple Silicon chip, R 4.6.2 (via Github Actions)
+* Windows Server 2025, R 4.6.2 (via Github Actions)
+* Ubuntu 26.04.1, R 4.6.2 (via Github Actions)
 
 ## R CMD check results
 
