@@ -65,7 +65,8 @@ invoke_map(list(mean, sd, autocorrelation), rep(list(list(blue)), 3))
 The estimates for these seem to be quite accurate. But let's try generating a whole lot of colored noise across a range of variance and color and estimating the autocorrelation of each replicate.
 
 ```{r generate replicates}
-raw_sims <- cross_df(list(timesteps = 20, phi = c(-0.5, 0, 0.5), mean = 0.3, sd = c(0.5, 0.7, 0.9, 1.1, 1.3, 1.5))) %>% rerun(.n = 30, pmap(., colored_noise))
+params <- cross_df(list(timesteps = 20, phi = c(-0.5, 0, 0.5), mean = 0.3, sd = c(0.5, 0.7, 0.9, 1.1, 1.3, 1.5)))
+raw_sims <- map(1:30, \(i) list(params, pmap(params, colored_noise)))
 labels <- raw_sims %>% map(1) %>% rbindlist()
 noise <- raw_sims %>% map(2) %>% flatten()
 estimates <- data.table(mu = map_dbl(noise, mean), sigma = map_dbl(noise, sd), autocorrelation = map_dbl(noise, autocorrelation))
