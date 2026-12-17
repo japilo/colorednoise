@@ -1,7 +1,7 @@
 Package: colorednoise
 Type: Package
 Title: Simulate Temporally Autocorrelated Populations
-Version: 1.1.2
+Version: 1.1.3
 Date: 2026-12-17
 Authors@R: c(
     person("July", "Pilowsky", email = "pilowskyj@caryinstitute.org", 

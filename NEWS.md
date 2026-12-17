@@ -1,3 +1,5 @@
+# colorednoise 1.1.3
+
 ## colorednoise 1.1.3
 * `unstructured_pop` and the noise vignette now use `map` instead of `rerun`, which is about to be deprecated in `purrr`
 * `matrix_model` can now better handle input data with repeat rows and all zero rows (better indexing)
