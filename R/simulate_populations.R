@@ -38,29 +38,95 @@
 #'                                fecundMean = 1.1, fecundSd = 0.5, replicates = 50)
 #' head(survival_range[[1]])
 #' @export
-autocorr_sim <- function(timesteps, start, survPhi, fecundPhi, survMean,
-    survSd, fecundMean, fecundSd, replicates) {
-    # Simulates a population for each combination of parameters
-    # -----------
-    params <- cross_df(list(start = start, timesteps = timesteps,
-        survPhi = survPhi, fecundPhi = fecundPhi, survMean = survMean,
-        survSd = survSd, fecundMean = fecundMean, fecundSd = fecundSd))
-    raw_sims <- map(seq_len(replicates),
-        \(i) list(params, pmap(params, unstructured_pop)))
-    # Labels each simulation with the parameters that generated it
-    # ------
-    labeled_sims <- vector(mode = "list", replicates)
-    for (i in 1:length(raw_sims)) {
-        labeled_sims[[i]] <- vector(mode = "list", nrow(raw_sims[[1]][[1]]))
-        for (j in 1:length(raw_sims[[i]][[2]])) {
-            labeled_sims[[i]][[j]] <- cbind(raw_sims[[i]][[2]][[j]],
-                raw_sims[[i]][[1]][j, ])
-        }
+autocorr_sim <- function(
+  timesteps,
+  start,
+  survPhi,
+  fecundPhi,
+  survMean,
+  survSd,
+  fecundMean,
+  fecundSd,
+  replicates
+) {
+  # Input validation
+  if (
+    missing(timesteps) ||
+      missing(start) ||
+      missing(survPhi) ||
+      missing(fecundPhi) ||
+      missing(survMean) ||
+      missing(survSd) ||
+      missing(fecundMean) ||
+      missing(fecundSd) ||
+      missing(replicates)
+  ) {
+    stop("All parameters must be specified")
+  }
+  if (
+    any(
+      !is.numeric(c(
+        timesteps,
+        start,
+        survPhi,
+        fecundPhi,
+        survMean,
+        survSd,
+        fecundMean,
+        fecundSd,
+        replicates
+      ))
+    )
+  ) {
+    stop("All parameters must be numeric")
+  }
+  if (any(c(survMean, survSd) < 0 | c(survMean, survSd) > 1)) {
+    stop("Survival mean and SD must be between 0 and 1")
+  }
+  if (any(c(fecundMean, fecundSd) < 0)) {
+    stop("Fertility mean and SD must be greater than or equal to 0")
+  }
+  if (any(replicates < 1)) {
+    stop("Replicates must be at least 1")
+  }
+  # Simulates a population for each combination of parameters
+  # -----------
+  param_grid <- as.data.table(expand.grid(
+    start = start,
+    timesteps = timesteps,
+    survPhi = survPhi,
+    fecundPhi = fecundPhi,
+    survMean = survMean,
+    survSd = survSd,
+    fecundMean = fecundMean,
+    fecundSd = fecundSd
+  ))
+  raw_sims <- map(seq_len(replicates), function(i) {
+    list(param_grid, pmap(param_grid, unstructured_pop))
+  })
+  # Labels each simulation with the parameters that generated it
+  # ------
+  labeled_sims <- vector(mode = "list", replicates)
+  for (i in 1:length(raw_sims)) {
+    labeled_sims[[i]] <- vector(mode = "list", nrow(raw_sims[[1]][[1]]))
+    for (j in 1:length(raw_sims[[i]][[2]])) {
+      labeled_sims[[i]][[j]] <- cbind(
+        raw_sims[[i]][[2]][[j]],
+        raw_sims[[i]][[1]][j, ]
+      )
     }
-    # Unnests the list and adds estimates of survival and fertility
-    sims <- labeled_sims %>% flatten() %>% map(setDT) %>%
-      map(~.[, `:=`(est_surv = survivors/population, est_fecund = newborns/survivors)])
-    return(sims)
+  }
+  # Unnests the list and adds estimates of survival and fertility
+  sims <- labeled_sims %>%
+    flatten() %>%
+    map(setDT) %>%
+    map(
+      ~ .[, `:=`(
+        est_surv = survivors / population,
+        est_fecund = newborns / survivors
+      )]
+    )
+  return(sims)
 }
 
 #' Temporally Autocorrelated Matrix Population Models
@@ -114,152 +180,213 @@ autocorr_sim <- function(timesteps, start, survPhi, fecundPhi, survMean,
 #' sim <- matrix_model(list(meanMat, sdMat, phiMat), initialPop, 50)
 #' head(sim)
 #' @export
-matrix_model <- function(data, initialPop, timesteps, covMatrix = NULL,
-    colNames = NULL, matrixStructure = NULL, repeatElements = NULL,
-    survivalOverflow = "scale") {
-    stages <- length(initialPop)
-    # Regularize all valid data input to the same format
-    if (is.data.frame(data) == T) {
-        if (is.null(colNames) == F) {
-            data <- data %>% setDT() %>%
-              setnames(old = colNames, new = names(colNames))
-        }
-        if (all(names(data) == c("mean", "sd", "autocorrelation")) ==
-            F) {
-            stop("Please name data frame columns correctly")
-        }
-        if (stages^2 != nrow(data)) {
-            stop("Number of stages in initial population vector does not match
+matrix_model <- function(
+  data,
+  initialPop,
+  timesteps,
+  covMatrix = NULL,
+  colNames = NULL,
+  matrixStructure = NULL,
+  repeatElements = NULL,
+  survivalOverflow = "scale"
+) {
+  stages <- length(initialPop)
+  # Regularize all valid data input to the same format
+  if (is.data.frame(data) == T) {
+    if (is.null(colNames) == F) {
+      data <- data %>%
+        setDT() %>%
+        setnames(old = colNames, new = names(colNames))
+    }
+    if (all(names(data) == c("mean", "sd", "autocorrelation")) == F) {
+      stop("Please name data frame columns correctly")
+    }
+    if (stages^2 != nrow(data)) {
+      stop(
+        "Number of stages in initial population vector does not match
                  number of rows in data. Do you have a row for every matrix
-                 element?")
-        }
-        if (all(data$mean > 0) == F) {
-            stop("Invalid values in mean column")
-        }
-        if (all(data$sd > 0) == F) {
-            stop("Invalid values in SD column")
-        }
-        dat <- setDT(data)
-    } else if (is.list(data) == T) {
-        if (length(data) > 3) {
-            stop("List data should only have 3 elements")
-        }
-        if (all(data[[1]] >= 0) == F) {
-            stop("Invalid values in mean matrix")
-        }
-        if (all(data[[2]] >= 0) == F) {
-            stop("Invalid values in SD matrix")
-        }
-        if (length(unique(map_int(data, length)))>1) {
-          stop("Matrices are not equal dimensions")
-        }
-        dat <- data.table(mean = as.vector(t(data[[1]])),
-                          sd = as.vector(t(data[[2]])),
-            autocorrelation = as.vector(t(data[[3]])))
+                 element?"
+      )
+    }
+    if (all(data$mean > 0) == F) {
+      stop("Invalid values in mean column")
+    }
+    if (all(data$sd > 0) == F) {
+      stop("Invalid values in SD column")
+    }
+    dat <- setDT(data)
+  } else if (is.list(data) == T) {
+    if (length(data) > 3) {
+      stop("List data should only have 3 elements")
+    }
+    if (all(data[[1]] >= 0) == F) {
+      stop("Invalid values in mean matrix")
+    }
+    if (all(data[[2]] >= 0) == F) {
+      stop("Invalid values in SD matrix")
+    }
+    if (length(unique(map_int(data, length))) > 1) {
+      stop("Matrices are not equal dimensions")
+    }
+    dat <- data.table(
+      mean = as.vector(t(data[[1]])),
+      sd = as.vector(t(data[[2]])),
+      autocorrelation = as.vector(t(data[[3]]))
+    )
+  } else {
+    stop(
+      "Invalid data type. Must be a list of three matrices or a data
+             frame with three columns."
+    )
+  }
+  # Generate neutral / null versions of matrixStructure, repeatElements, and
+  # covMatrix if not specified in function input
+  if (is.null(matrixStructure) == T) {
+    matrixStructure <- matrix(
+      c(rep("fecundity", stages), rep("transition", stages^2 - stages)),
+      byrow = T,
+      ncol = stages
+    )
+  }
+  dists <- ifelse(as.vector(t(matrixStructure)) == "fecundity", "log", "qlogis")
+  if (is.null(repeatElements) == T) {
+    repeatElements <- matrix(seq(1:stages^2), ncol = stages, byrow = T)
+  }
+  dat <- dat[, `:=`(
+    dist = dists,
+    zero = mean == 0 & sd == 0,
+    ref = as.vector(t(repeatElements))
+  )]
+  repeats <- repeatElements == matrix(seq(1:stages^2), ncol = stages, byrow = T)
+  # Create version of data that can be used to generate colored noise
+  unique <- dat[which(t(repeats))][zero == F]
+  unique$mean.trans <- map_dbl(c(1:nrow(unique)), function(x) {
+    if (dat[x, ]$mean == 0) {
+      0
     } else {
-        stop("Invalid data type. Must be a list of three matrices or a data
-             frame with three columns.")
+      exec(dat[x, ]$dist, !!!list(dat[x, ]$mean))
     }
-    # Generate neutral / null versions of matrixStructure, repeatElements, and
-    # covMatrix if not specified in function input
-    if (is.null(matrixStructure) == T) {
-      matrixStructure <- matrix(
-        c(rep("fecundity", stages), rep("transition", stages^2-stages)),
-        byrow = T, ncol = stages)
+  })
+  unique$sd.trans <- map_dbl(c(1:nrow(unique)), function(x) {
+    if (dat[x, ]$sd == 0) {
+      0
+    } else {
+      stdev_transform(dat[x, ]$mean, dat[x, ]$sd, dat[x, ]$dist)
     }
-    dists <- ifelse(as.vector(t(matrixStructure)) == "fecundity",
-                    "log", "qlogis")
-    if (is.null(repeatElements) == T) {
-      repeatElements <- matrix(seq(1:stages^2), ncol = stages, byrow = T)
-    }
-    dat <- dat[, `:=`(dist = dists, zero = mean == 0 & sd == 0, ref = as.vector(t(repeatElements)))]
-    repeats <- repeatElements == matrix(seq(1:stages^2), ncol = stages, byrow = T)
-    # Create version of data that can be used to generate colored noise
-    unique <- dat[which(t(repeats))][zero == F]
-    unique$mean.trans <- map_dbl(c(1:nrow(unique)), function(x) {
-      if(dat[x,]$mean == 0) {0} else {
-        exec(dat[x,]$dist, !!!list(dat[x,]$mean))
-        }
-    })
-    unique$sd.trans <- map_dbl(c(1:nrow(unique)), function(x) {
-      if(dat[x,]$sd == 0) {0} else {
-        stdev_transform(dat[x,]$mean, dat[x,]$sd, dat[x,]$dist)
-      }
-    })
-    if (is.null(covMatrix) == T) {
-      covMatrix <- cor2cov(unique$sd, diag(nrow(unique)))
-    }
-    # Create colored noise, discard if invalid matrix
-    if(survivalOverflow == "redraw") {
-      repeat {
-        unique$noise <- colored_multi_rnorm(timesteps, unique$mean.trans,
-                                            unique$sd.trans,
-                                            unique$autocorrelation,
-                                            covMatrix) %>%
-          split(col(.))
-        result <- dat[unique, on = .(mean, sd, autocorrelation, dist, zero, ref),
-                      allow.cartesian = TRUE] |>
-          rbind(dat[zero == T], fill = T) |>
-          setorder(ref)
-        result$noise[dat$zero==T] <- rep(list(rep.int(0, timesteps)), sum(dat$zero==T))
-        # checking for >1 probability
-        result$natural.noise <- map(c(1:nrow(result)), function(x) {
-          if (result[x, ]$zero) {
-            result[x, ]$noise[[1]]
-          } else if (result[x, ]$dist == "log") {
-            exp(result[x, ]$noise[[1]])
-          } else {
-            plogis(result[x, ]$noise[[1]])
-          }
-        })
-        matrices <- map(1:timesteps, function(x) {
-          matrix(map_dbl(result$natural.noise, x), byrow = T, ncol = stages)
-        })
-        matrices %>% map(replace, which(matrixStructure=="fecundity"), 0) %>%
-          map(colSums) %>% map_lgl(function(x) all(x <= 1)) -> check
-        if (all(check == T)) {
-          break
-        }
-      }
-    } else if(survivalOverflow == "scale") {
-      unique$noise <- colored_multi_rnorm(timesteps, unique$mean.trans,
-                                          unique$sd.trans,
-                                          unique$autocorrelation,
-                                          covMatrix) %>%
+  })
+  if (is.null(covMatrix) == T) {
+    covMatrix <- cor2cov(unique$sd, diag(nrow(unique)))
+  }
+  # Create colored noise, discard if invalid matrix
+  if (survivalOverflow == "redraw") {
+    repeat {
+      unique$noise <- colored_multi_rnorm(
+        timesteps,
+        unique$mean.trans,
+        unique$sd.trans,
+        unique$autocorrelation,
+        covMatrix
+      ) %>%
         split(col(.))
-      result <- dat[unique, on = .(mean, sd, autocorrelation, dist, zero, ref),
-                    allow.cartesian = TRUE] |>
+      result <- dat[
+        unique,
+        on = .(mean, sd, autocorrelation, dist, zero, ref),
+        allow.cartesian = TRUE
+      ] |>
         rbind(dat[zero == T], fill = T) |>
         setorder(ref)
-      result$noise[dat$zero==T] <- rep(list(rep.int(0, timesteps)), sum(dat$zero==T))
+      result$noise[dat$zero == T] <- rep(
+        list(rep.int(0, timesteps)),
+        sum(dat$zero == T)
+      )
       # checking for >1 probability
       result$natural.noise <- map(c(1:nrow(result)), function(x) {
-       if (result[x, ]$zero) {
-         result[x, ]$noise[[1]]
-       } else if (result[x, ]$dist == "log") {
-         exp(result[x, ]$noise[[1]])
-       } else {
-         plogis(result[x, ]$noise[[1]])
-       }
+        if (result[x, ]$zero) {
+          result[x, ]$noise[[1]]
+        } else if (result[x, ]$dist == "log") {
+          exp(result[x, ]$noise[[1]])
+        } else {
+          plogis(result[x, ]$noise[[1]])
+        }
       })
       matrices <- map(1:timesteps, function(x) {
-       matrix(map_dbl(result$natural.noise, x), byrow = T, ncol = stages)
+        matrix(map_dbl(result$natural.noise, x), byrow = T, ncol = stages)
       })
-      matrices %>% map(replace, which(matrixStructure=="fecundity"), 0) %>%
-        map(colSums) %>% modify_depth(1, function(x) x <= 1) -> check
-      if (all(map_lgl(check, all)) == F) {
-        matrices <- map(1:length(matrices), function(x) {
-          matrices[[x]] %>% replace(which(matrixStructure=="fecundity"), 0) %>%
-            t() %>% split(seq(nrow(.))) %>%
-            map_if(!check[[x]], function(y) {y/sum(y)}) %>%
-            reduce(rbind) %>% t() %>%
-            replace(which(matrixStructure=="fecundity"), matrices[[x]][matrixStructure=="fecundity"])
-        })
+      matrices %>%
+        map(replace, which(matrixStructure == "fecundity"), 0) %>%
+        map(colSums) %>%
+        map_lgl(function(x) all(x <= 1)) -> check
+      if (all(check == T)) {
+        break
       }
-    } else {stop("survivalOverflow must be set to 'redraw' or 'scale'")}
-    pop <- projection(initialPop, matrices)
-    output <- pop %>% map(as.data.table) %>% rbindlist() %>%
-      .[, `:=`(total = rowSums(.SD), timestep = seq_len(.N))] %>% setcolorder("timestep")
-    names(output) <- c("timestep", map_chr(1:stages, ~paste0("stage", .)), "total")
-    return(output)
+    }
+  } else if (survivalOverflow == "scale") {
+    unique$noise <- colored_multi_rnorm(
+      timesteps,
+      unique$mean.trans,
+      unique$sd.trans,
+      unique$autocorrelation,
+      covMatrix
+    ) %>%
+      split(col(.))
+    result <- dat[
+      unique,
+      on = .(mean, sd, autocorrelation, dist, zero, ref),
+      allow.cartesian = TRUE
+    ] |>
+      rbind(dat[zero == T], fill = T) |>
+      setorder(ref)
+    result$noise[dat$zero == T] <- rep(
+      list(rep.int(0, timesteps)),
+      sum(dat$zero == T)
+    )
+    # checking for >1 probability
+    result$natural.noise <- map(c(1:nrow(result)), function(x) {
+      if (result[x, ]$zero) {
+        result[x, ]$noise[[1]]
+      } else if (result[x, ]$dist == "log") {
+        exp(result[x, ]$noise[[1]])
+      } else {
+        plogis(result[x, ]$noise[[1]])
+      }
+    })
+    matrices <- map(1:timesteps, function(x) {
+      matrix(map_dbl(result$natural.noise, x), byrow = T, ncol = stages)
+    })
+    matrices %>%
+      map(replace, which(matrixStructure == "fecundity"), 0) %>%
+      map(colSums) %>%
+      modify_depth(1, function(x) x <= 1) -> check
+    if (all(map_lgl(check, all)) == F) {
+      matrices <- map(1:length(matrices), function(x) {
+        matrices[[x]] %>%
+          replace(which(matrixStructure == "fecundity"), 0) %>%
+          t() %>%
+          split(seq(nrow(.))) %>%
+          map_if(!check[[x]], function(y) {
+            y / sum(y)
+          }) %>%
+          reduce(rbind) %>%
+          t() %>%
+          replace(
+            which(matrixStructure == "fecundity"),
+            matrices[[x]][matrixStructure == "fecundity"]
+          )
+      })
+    }
+  } else {
+    stop("survivalOverflow must be set to 'redraw' or 'scale'")
+  }
+  pop <- projection(initialPop, matrices)
+  output <- pop %>%
+    map(as.data.table) %>%
+    rbindlist() %>%
+    .[, `:=`(total = rowSums(.SD), timestep = seq_len(.N))] %>%
+    setcolorder("timestep")
+  names(output) <- c(
+    "timestep",
+    map_chr(1:stages, ~ paste0("stage", .)),
+    "total"
+  )
+  return(output)
 }
