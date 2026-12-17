@@ -23,5 +23,10 @@ Useful links:
 \author{
 \strong{Maintainer}: July Pilowsky \email{pilowskyj@caryinstitute.org} (\href{https://orcid.org/0000-0002-6376-2585}{ORCID})
 
+Authors:
+\itemize{
+  \item July Pilowsky \email{pilowskyj@caryinstitute.org} (\href{https://orcid.org/0000-0002-6376-2585}{ORCID})
+}
+
 }
 \keyword{internal}

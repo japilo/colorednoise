@@ -12,8 +12,10 @@ export(unstructured_pop)
 import(data.table, except = transpose)
 import(purrr)
 importFrom(Rcpp,evalCpp)
-importFrom(stats,acf)
-importFrom(stats,na.omit)
-importFrom(stats,plogis)
-importFrom(stats,sd)
+importFrom(stats,
+  acf,
+  na.omit,
+  plogis,
+  sd
+)
 useDynLib(colorednoise, .registration = TRUE)
