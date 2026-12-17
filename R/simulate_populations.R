@@ -260,19 +260,31 @@ matrix_model <- function(
   repeats <- repeatElements == matrix(seq(1:stages^2), ncol = stages, byrow = T)
   # Create version of data that can be used to generate colored noise
   unique <- dat[which(t(repeats))][zero == F]
+  # Structural zeros (mean and SD both zero) have been removed; any remaining
+  # zero mean or zero SD cannot be simulated
+  element_names <- function(refs) {
+    paste0("[", (refs - 1) %/% stages + 1, ",", (refs - 1) %% stages + 1, "]",
+           collapse = ", ")
+  }
+  if (any(unique$mean == 0)) {
+    stop(
+      "Matrix element(s) ", element_names(unique[mean == 0]$ref),
+      " have a mean of zero but a non-zero SD. Set both the mean and SD to",
+      " zero for a structural zero."
+    )
+  }
+  if (any(unique$sd == 0)) {
+    stop(
+      "Matrix element(s) ", element_names(unique[sd == 0]$ref),
+      " have an SD of zero but a non-zero mean. Every element other than",
+      " structural zeros (mean and SD both zero) must have a positive SD."
+    )
+  }
   unique$mean.trans <- map_dbl(c(1:nrow(unique)), function(x) {
-    if (dat[x, ]$mean == 0) {
-      0
-    } else {
-      exec(dat[x, ]$dist, !!!list(dat[x, ]$mean))
-    }
+    exec(unique[x, ]$dist, !!!list(unique[x, ]$mean))
   })
   unique$sd.trans <- map_dbl(c(1:nrow(unique)), function(x) {
-    if (dat[x, ]$sd == 0) {
-      0
-    } else {
-      stdev_transform(dat[x, ]$mean, dat[x, ]$sd, dat[x, ]$dist)
-    }
+    stdev_transform(unique[x, ]$mean, unique[x, ]$sd, unique[x, ]$dist)
   })
   if (is.null(covMatrix) == T) {
     covMatrix <- cor2cov(unique$sd, diag(nrow(unique)))

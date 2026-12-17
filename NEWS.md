@@ -1,3 +1,9 @@
+## colorednoise 1.1.3
+* `unstructured_pop` and the noise vignette now use `map` instead of `rerun`, which is about to be deprecated in `purrr`
+* `matrix_model` can now better handle input data with repeat rows and all zero rows (better indexing)
+* Unit tests have been added to improve test coverage of the simulation functions
+* There is now an informative error message if the user attempts to run `matrix_model` with zero variance in a vital rate
+
 ## colorednoise 1.1.2
 * Debugged some issues with sparse matrices in `matrix_model`.
 

@@ -135,39 +135,3 @@ Rcpp::List projection(arma::vec initialPop, Rcpp::List noise) {
     population[0] = initialPop.t();
     return population;
 }
-
-// Matrix Projection Function with Demographic Stochasticity
-
-// Feed in an initial population vector and a matrix of vital rates for each year
-// Get out a matrix with stage-specific population each year
-Rcpp::NumericMatrix demo_stochasticity(arma::Row<long> initialPop, Rcpp::List noise) {
-  Rcpp::NumericVector sample = noise[1];
-  int timesteps = sample.length();
-  int stages = initialPop.size();
-  arma::mat rates(timesteps, stages*stages);
-  for (int i = 0; i < noise.length(); ++i) {
-    arma::vec newcol = noise[i];
-    rates.col(i) = newcol;
-  }
-  arma::Mat<long> population(timesteps, stages);
-  arma::Mat<long> elements(timesteps, stages*stages);
-  population.row(0) = initialPop;
-  for(int i = 0; i < timesteps-1; ++i) {
-    for(int j = 0; j < stages; ++j) {
-      if (j == 0) {
-        for(int k = 0; k < stages; ++k) {
-          elements(i, k) = sum(Rcpp::rpois(population(i, k), rates(i, k)));
-        }
-        arma::Row<long> offspring = elements.row(i);
-        population(i+1, j) = sum(offspring.subvec(0, stages-1));
-      } else {
-        for (int k = 0; k < stages; ++k) {
-          elements(i, j+1+k) = R::rbinom(population(i, k), rates(i, stages+k));
-        }
-        arma::Row<long> recruits = elements.row(i);
-        population(i+1,j) = sum(recruits.subvec(stages, stages*stages-1));
-      }
-    }
-  }
-  return Rcpp::wrap(population);
-}
